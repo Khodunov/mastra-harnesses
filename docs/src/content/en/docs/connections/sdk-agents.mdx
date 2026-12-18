@@ -1,11 +1,11 @@
 ---
 title: "SDK agents | Connections"
-description: "Use Claude Agent SDK, Cursor Agent SDK, and OpenAI Agents SDK agents inside Mastra as delegated agents with their native tools and model options."
+description: "Use Claude Agent SDK, Codex SDK, Cursor Agent SDK, and OpenAI Agents SDK agents inside Mastra as delegated agents with their native tools and model options."
 packages:
   - "@mastra/claude"
+  - "@mastra/codex"
   - "@mastra/cursor"
   - "@mastra/openai"
-  - "@mastra/core"
 ---
 
 # SDK agents
@@ -22,6 +22,7 @@ SDK agents let you use other agent SDK frameworks inside Mastra. Use them to reg
 ## Supported SDK agents
 
 - [Claude Agent SDK](#claude-agent-sdk): Use `@mastra/claude` to register a Claude SDK agent and call it with Mastra `generate()` and `stream()`.
+- [Codex SDK](#codex-sdk) runs the Codex CLI through `@mastra/codex`.
 - [Cursor Agent SDK](#cursor-agent-sdk): Use `@mastra/cursor` to register a Cursor SDK agent and call it with Mastra `generate()` and `stream()`.
 - [OpenAI Agents SDK](#openai-agents-sdk): Use `@mastra/openai` to register an OpenAI SDK agent and call it with Mastra `generate()` and `stream()`.
 
@@ -105,6 +106,31 @@ export const claudeSDKAgent = new ClaudeSDKAgent({
 ```
 
 The `allowedTools` value uses Claude Agent SDK MCP tool naming: `mcp__<server name>__<tool name>`.
+
+## Codex SDK
+
+Use `@mastra/codex` to delegate text tasks to the Codex CLI. Install the SDK and authenticate Codex in the environment where the agent runs.
+
+```bash npm2yarn
+npm install @mastra/codex @openai/codex-sdk zod
+```
+
+Set `threadOptions` when you construct the agent. The defaults use a read-only sandbox, disable web search, and disable network access for workspace commands. The CLI still needs a connection to its model provider.
+
+```typescript title="src/mastra/agents/codex.ts"
+import { CodexSDKAgent } from '@mastra/codex'
+
+export const codex = new CodexSDKAgent({
+  id: 'editor',
+  description: 'Review text for clarity.',
+  threadOptions: { workingDirectory: process.cwd(), sandboxMode: 'read-only' },
+  catalog: { tools: ['command_execution'] },
+})
+```
+
+Use `catalog.skills` to select individual directories containing `SKILL.md`. Studio can read the instructions in each selected file. Use `catalog.mcpServers` to list server names and `attachWorkflows()` to list workflows. These settings control display only. Configure execution separately in Codex.
+
+`stream()` emits completed assistant messages. The adapter omits commentary, reasoning and raw command output.
 
 ## Cursor Agent SDK
 
@@ -327,6 +353,18 @@ for await (const chunk of stream.textStream) {
 
 SDK agents support Mastra `resumeGenerate()` and `resumeStream()` with provider-native resume data. Pass the message to continue with and the resume identifier used by the underlying SDK.
 
+Codex returns its thread ID in provider metadata. Keep it with the authenticated user's session and check ownership before resuming a thread.
+
+```typescript title="src/mastra/resume-codex.ts"
+import { codex } from './agents/codex'
+
+const first = await codex.generate('Suggest a short title for a guide to birdwatching.')
+const threadId = first.providerMetadata?.['@openai/codex-sdk']?.threadId
+if (typeof threadId !== 'string') throw new Error('Missing Codex thread ID')
+const next = await codex.resumeStream({ threadId, message: 'Make it shorter.' })
+for await (const text of next.textStream) process.stdout.write(text)
+```
+
 Claude SDK agents can resume a known session with `sessionId`:
 
 ```typescript title="src/mastra/resume-claude.ts"
@@ -355,7 +393,7 @@ Cursor SDK agents can continue with the wrapped SDK agent. If you need to resume
 
 ## Structured output
 
-Claude and OpenAI SDK agents support Mastra `structuredOutput` through their provider-native structured output APIs. The validated value is available on `result.object`.
+Claude, Codex and OpenAI SDK agents support Mastra `structuredOutput` through their provider-native structured output APIs. The validated value is available on `result.object`.
 
 ```typescript title="src/mastra/run-openai-structured-output.ts"
 import { z } from 'zod'
@@ -375,7 +413,9 @@ Cursor SDK agents throw a clear error when `structuredOutput` is requested becau
 
 ## Observability
 
-SDK agents create Mastra agent and model spans for `generate()` and `stream()` calls. Mastra records SDK-provided usage, tool activity, and provider metadata when the vendor SDK exposes those events.
+Claude, Cursor and OpenAI SDK agents create Mastra agent and model spans for `generate()` and `stream()` calls. Mastra records SDK-provided usage, tool activity, and provider metadata when the vendor SDK exposes those events.
+
+Codex returns token usage and a thread ID in the result. It omits raw tool payloads and cost estimates.
 
 Claude SDK runs can include SDK-estimated cost from the Claude result message. Cursor SDK runs include token usage from Cursor interaction updates. OpenAI SDK runs include token usage from OpenAI run state.
 
