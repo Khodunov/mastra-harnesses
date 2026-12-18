@@ -32,6 +32,10 @@ import {
   toLanguageModelUsage,
 } from './utils';
 import type { SDKAgentRunOptions, SDKAgentTelemetry, SDKModelGenerateResult, V3Usage } from './utils';
+import { describeClaudeTools, readSkills, resolveSkillsDirs } from './introspection';
+import type { ClaudeSkill, ClaudeSkillMeta, ClaudeToolsMap } from './introspection';
+
+type WorkflowMap = Awaited<ReturnType<Agent['listWorkflows']>>;
 
 const PROVIDER = '@anthropic-ai/claude-agent-sdk';
 const MODEL_ID = 'claude-agent-sdk';
@@ -64,6 +68,13 @@ export type ClaudeAgentOptions = {
    * Claude Agent SDK options forwarded to `query()` on every run.
    */
   sdkOptions?: ClaudeSDKOptions;
+  /**
+   * Extra directories of `<skill>/SKILL.md` packages to list in `listSkills()`.
+   * The project's `.claude/skills` (under `sdkOptions.cwd`) and each local
+   * plugin's `skills/` are always included. Display only: the Claude loop
+   * loads skills itself.
+   */
+  skillsDirs?: string[];
 };
 
 export type ClaudeSDKAgentRunOptions<OUTPUT = unknown> = SDKAgentRunOptions<OUTPUT> & {
@@ -108,6 +119,7 @@ export type ClaudeSDKAgentResumeData =
 export class ClaudeSDKAgent extends Agent {
   readonly options: ClaudeAgentOptions;
   #mastra?: Mastra;
+  #workflows: WorkflowMap = {};
 
   constructor(options: ClaudeAgentOptions) {
     super({
@@ -130,6 +142,44 @@ export class ClaudeSDKAgent extends Agent {
 
   supportsMemory(): boolean {
     return false;
+  }
+
+  /**
+   * Associates Mastra workflows this agent can invoke (e.g. through an MCP
+   * server it connects to) so `listWorkflows()` and Studio show them. Call it
+   * after construction, which avoids agent <-> workflow import cycles when
+   * workflow steps run this agent.
+   */
+  attachWorkflows(workflows: WorkflowMap): this {
+    Object.assign(this.#workflows, workflows);
+    return this;
+  }
+
+  override async listWorkflows(options?: Parameters<Agent['listWorkflows']>[0]): Promise<WorkflowMap> {
+    return { ...(await super.listWorkflows(options)), ...this.#workflows };
+  }
+
+  /** Lists Claude-native built-in tools and MCP servers (display only). */
+  override async listTools(options?: Parameters<Agent['listTools']>[0]): Promise<ClaudeToolsMap> {
+    return { ...(await super.listTools(options)), ...describeClaudeTools(this.options.sdkOptions) };
+  }
+
+  #skills(): ClaudeSkill[] {
+    return readSkills(resolveSkillsDirs(this.options.sdkOptions, this.options.skillsDirs));
+  }
+
+  /** Lists the SKILL.md packages the agent loads, read from disk. */
+  override async listSkills(): Promise<ClaudeSkillMeta[]> {
+    return this.#skills();
+  }
+
+  /** Matches by name or by path: Studio passes the path it got from `listSkills()`. */
+  override async getSkill(
+    skillName: string,
+    options?: Parameters<Agent['getSkill']>[1],
+  ): Promise<ClaudeSkill | null> {
+    const match = this.#skills().find(skill => skill.name === skillName || skill.path === skillName);
+    return match ?? ((await super.getSkill(skillName, options)) as ClaudeSkill | null);
   }
 
   async generate<OUTPUT = undefined>(
