@@ -62,6 +62,7 @@ import DatasetPage from './pages/datasets/dataset';
 import EditDatasetPage from './pages/datasets/dataset/edit';
 import DatasetItemVersionsComparePage from './pages/datasets/dataset/item/versions';
 import DatasetCompareDatasetVersions from './pages/datasets/dataset/versions';
+import ExperimentSuites from './pages/experiment-suites';
 import Experiments from './pages/experiments';
 import CompareExperimentsPage from './pages/experiments/compare';
 import ExperimentPage from './pages/experiments/experiment';
@@ -487,6 +488,7 @@ export const routes: RouteObject[] = [
               element: <DatasetItemVersionsComparePage />,
             },
             { path: '/experiments', element: <Experiments /> },
+            { path: '/experiment-suites', element: <ExperimentSuites /> },
             {
               path: '/experiments/compare',
               element: <CompareExperimentsPage />,

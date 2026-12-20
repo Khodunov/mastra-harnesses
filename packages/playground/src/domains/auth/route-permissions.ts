@@ -62,6 +62,7 @@ export const ROUTE_PERMISSIONS: RoutePermission[] = [
   { route: '/datasets', permission: ['datasets:read'], name: 'Datasets' },
   { route: '/knowledge', permission: 'knowledge:read', name: 'Knowledge' },
   { route: '/experiments', permission: ['datasets:read'], name: 'Experiments' },
+  { route: '/experiment-suites', permission: ['datasets:read'], name: 'Experiment Suites' },
   { route: '/experiments/review-queue', permission: ['datasets:read'], name: 'Review Queue' },
 
   // Primitives - note: 'mcp' not 'mcps', 'stored' for prompts (stored/prompt-blocks routes)

@@ -138,6 +138,12 @@ export const mainNav: NavSection[] = [
         isOnMastraPlatform: true,
       },
       {
+        name: 'Experiment Suites',
+        url: '/experiment-suites',
+        Icon: IconLayoutGrid1,
+        isOnMastraPlatform: false,
+      },
+      {
         name: 'Review Queue',
         url: '/experiments/review-queue',
         Icon: IconClipboard2,

@@ -51,6 +51,25 @@ After running an experiment, the **Experiments** tab shows all runs for that dat
 
 In the **Experiments** tab, select **Compare** and choose two or more experiments to compare their scores and results side by side.
 
+### Run a local experiment suite
+
+**Experiment Suites** connects Studio to a compatible local runner. A suite runs selected scenarios across combinations of models and plugin versions. Each combination becomes one experiment when you save the results.
+
+1. Open **Experiment Suites** in local Studio. Start your local runner on `127.0.0.1:8766`. Set `LAB_STUDIO_ORIGIN` to the exact local Studio origin, including its port. Studio reads the catalog from `GET /api` and suite details from `GET /runs/{id}`.
+1. Select a recorded suite, or choose **New suite** to configure scenarios, prompts, models, plugin versions, a design bundle, and concurrency. Check the planned turn count before selecting **Launch suite**. Live runs use the runner's model credentials.
+1. Select a cell to inspect the prompt, status, and available files. **Pause queue** lets active cases finish, including revisions. The runner keeps working when you close Studio.
+1. Once all cases finish, choose **Save to Mastra** to create a dataset and experiments on the connected server. Each save creates a new copy. Prompts, metrics, errors, and artifact links go to the server. Files stay on the runner's computer.
+
+For an isolated comparison, configure the local runner's benchmark image, network sidecar, and dedicated login. In **New suite**, enable **Isolate cases in Docker**. Select **No skills** alone or alongside plugin versions. Every selected case runs in a fresh container. Open a cell and expand **Docker isolation** to compare the skills visible before and after the run. The runner rejects unexpected skills or installed plugins.
+
+### Review a benchmark suite
+
+If your runner includes imported Harbor results, select a benchmark in **Experiment Suites**. Each row represents a task. Each column represents an arm, such as a model with a specific plugin configuration. On narrow screens, use the arm selector to switch columns.
+
+Search for a task or select a group to update the summary. **Pass rate** shows the number of passes over the number of graded attempts. Other metrics show the mean across attempts with a recorded value. Open a cell to inspect individual prompts, verdicts, execution errors, and files. A timeout can still have a passing verdict if the verifier accepted the submitted file.
+
+**Save to Mastra** creates a dataset with one item per task and an experiment per arm. Repeated attempts share an item. The server receives prompts, scores, diagnostics, and local file links. Keep the runner available to open those links. Imported benchmarks are read-only in Studio.
+
 ## Interpret results
 
 An experiment's status and counts describe execution. Use the scores to assess output quality. A `completed` experiment can contain execution errors, and `failedCount: 0` doesn't mean every answer meets your quality requirements.
