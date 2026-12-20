@@ -128,9 +128,43 @@ export const codex = new CodexSDKAgent({
 })
 ```
 
-Use `catalog.skills` to select individual directories containing `SKILL.md`. Studio can read the instructions in each selected file. Use `catalog.mcpServers` to list server names and `attachWorkflows()` to list workflows. These settings control display only. Configure execution separately in Codex.
+Use `catalog.skills` to select individual directories containing `SKILL.md`. Use `catalog.skillsDirs` to discover packages directly inside trusted directories. Studio can read the instructions in each selected file. Use `catalog.mcpServers` to list server names and `attachWorkflows()` to list workflows. These settings control display only. Configure execution separately in Codex.
 
 `stream()` emits completed assistant messages. The adapter omits commentary, reasoning and raw command output.
+
+### Stream from a Codex app-server
+
+Use `CodexAppServerAgent` to receive text as it arrives, steer an active turn, or handle command and file change approvals. Install a compatible executable on the host. Mastra starts it with `app-server --stdio`. The default executable is `codex`. If you supply `server.env`, it replaces the inherited environment. Set `server.executable` to a trusted path to select another executable.
+
+```typescript title="src/mastra/agents/editor.ts"
+import { CodexAppServerAgent } from '@mastra/codex'
+
+export const editor = new CodexAppServerAgent({
+  id: 'editor',
+  description: 'Review text for clarity.',
+  server: { executable: process.env.CODEX_BIN ?? 'codex' },
+  threadOptions: { cwd: process.cwd(), sandbox: 'read-only' },
+  catalog: { tools: ['command_execution'], skills: ['.agents/skills/editing'] },
+})
+```
+
+Register the agent with Mastra as usual. Read `stream.fullStream` to display tool names and completion status without exposing command arguments or results. The same Studio catalog and `attachWorkflows()` settings apply to both Codex agents. To let Codex run a workflow, expose it through an MCP server configured in Codex.
+
+```typescript
+const stream = await editor.stream('Review the opening paragraph.')
+for await (const text of stream.textStream) {
+  process.stdout.write(text)
+}
+
+const threadId = (await stream.providerMetadata)?.['codex-app-server']?.threadId
+if (typeof threadId !== 'string') throw new Error('Missing thread ID')
+const revision = await editor.resumeGenerate({ threadId, message: 'Shorten it.' })
+console.log(revision.text)
+```
+
+Keep thread IDs scoped to the authenticated user. Reuse the same agent to resume a conversation. It keeps one idle server for up to 30 seconds. Call `await editor.close()` before handing a thread to another process or shutting down. Closing the agent interrupts active runs.
+
+To steer a turn, pass a unique `runId` to `stream()` and call `await editor.steer(runId, message)` while that turn is active. Pass an `abortSignal` to cancel a run. With the default approval policy, Mastra declines command and file change requests unless your async `onApproval` callback returns `'accept'`. The callback receives the run ID, thread ID, method, and request parameters. Only approve operations that the user has authorized.
 
 ## Cursor Agent SDK
 
@@ -413,7 +447,7 @@ Cursor SDK agents throw a clear error when `structuredOutput` is requested becau
 
 ## Observability
 
-Claude, Cursor and OpenAI SDK agents create Mastra agent and model spans for `generate()` and `stream()` calls. Mastra records SDK-provided usage, tool activity, and provider metadata when the vendor SDK exposes those events.
+Claude, Codex, Cursor and OpenAI SDK agents create Mastra agent and model spans for `generate()` and `stream()` calls. Mastra records SDK-provided usage, tool activity, and provider metadata when the vendor SDK exposes those events.
 
 Codex returns token usage and a thread ID in the result. It omits raw tool payloads and cost estimates.
 

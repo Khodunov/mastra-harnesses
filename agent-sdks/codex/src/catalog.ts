@@ -1,4 +1,4 @@
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Agent } from '@mastra/core/agent';
 import { createTool } from '@mastra/core/tools';
@@ -16,6 +16,8 @@ const builtins = {
 export interface CodexCatalog {
   /** Only explicitly selected packages are visible. Each path points to one skill directory. */
   skills?: string[];
+  /** Discover immediate child packages in these trusted local directories. */
+  skillsDirs?: string[];
   tools?: (keyof typeof builtins)[];
   mcpServers?: string[];
 }
@@ -35,8 +37,16 @@ export function describeTools(catalog: CodexCatalog): Tools {
   return tools;
 }
 
-export async function readSkills(dirs: string[]): Promise<Skill[]> {
+export async function readSkills(catalog: CodexCatalog): Promise<Skill[]> {
   const skills = new Map<string, Skill>();
+  const dirs = new Set(catalog.skills?.map(dir => resolve(dir)));
+  for (const root of catalog.skillsDirs ?? []) {
+    const entries = await readdir(root, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    for (const entry of entries) if (entry.isDirectory()) dirs.add(resolve(root, entry.name));
+  }
   for (const dir of dirs) {
     const path = resolve(dir);
     const file = join(path, 'SKILL.md');
